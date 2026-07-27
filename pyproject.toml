@@ -1,0 +1,26 @@
+[project]
+name = "langgraph-gaia"
+version = "0.1.0"
+description = "Local GAIA evaluator and LangGraph submission workspace"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "datasets==5.0.0",
+    "fastapi==0.139.2",
+    "huggingface-hub==1.24.0",
+    "python-dotenv==1.2.2",
+    "uvicorn==0.51.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx==0.28.1",
+    "pytest==9.1.1",
+    "ruff==0.15.22",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
