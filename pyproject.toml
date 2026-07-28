@@ -10,6 +10,7 @@ dependencies = [
     "huggingface-hub==1.24.0",
     "langgraph>=1.2.9",
     "litellm>=1.93.0",
+    "pydantic-settings>=2.14.2",
     "python-dotenv==1.2.2",
     "uvicorn==0.51.0",
 ]
