@@ -9,6 +9,7 @@ import httpx
 
 from gaia_agent.schemas.input import TaskInput
 from gaia_agent.schemas.output import TaskOutput
+from gaia_agent.observability import LangfuseTracing
 
 
 HTTP_TIMEOUT_SECONDS = 10.0
@@ -27,7 +28,7 @@ class EvaluatorQuestion(TypedDict):
 
 class CompiledGraph(Protocol):
     async def ainvoke(
-        self, input: dict[str, Any], config: dict[str, int]
+        self, input: dict[str, Any], config: dict[str, Any]
     ) -> dict[str, Any]: ...
 
 
@@ -45,7 +46,13 @@ class GaiaEvaluatorAdapter:
         self.attachment_work_dir = attachment_work_dir
         self.transport = transport
 
-    async def run(self, graph: CompiledGraph, *, recursion_limit: int) -> TaskOutput:
+    async def run(
+        self,
+        graph: CompiledGraph,
+        *,
+        recursion_limit: int,
+        tracing: LangfuseTracing | None = None,
+    ) -> TaskOutput:
         async with httpx.AsyncClient(
             base_url=self.api_url,
             timeout=httpx.Timeout(HTTP_TIMEOUT_SECONDS),
@@ -63,10 +70,16 @@ class GaiaEvaluatorAdapter:
                     await self._download_attachment(client, question)
                 )
 
-        result = await graph.ainvoke(
-            graph_input,
-            config={"recursion_limit": recursion_limit},
-        )
+        config: dict[str, Any] = {
+            "recursion_limit": recursion_limit,
+            "run_name": "gaia-agent-run",
+        }
+        if tracing is not None:
+            config["callbacks"] = [tracing.callback]
+            with tracing.task_context(task_input["task_id"]):
+                result = await graph.ainvoke(graph_input, config=config)
+        else:
+            result = await graph.ainvoke(graph_input, config=config)
         return self._to_task_output(task_input, result)
 
     async def _fetch_question(self, client: httpx.AsyncClient) -> EvaluatorQuestion:

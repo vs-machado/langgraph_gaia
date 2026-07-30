@@ -9,6 +9,11 @@ class Settings(BaseSettings):
     max_super_steps: int = 5
     gaia_evaluator_url: str = "http://127.0.0.1:8000"
     attachment_work_dir: Path = Path(".gaia_attachments")
+    langfuse_tracing_enabled: bool = False
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: str | None = None
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+    langfuse_tracing_environment: str = "development"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

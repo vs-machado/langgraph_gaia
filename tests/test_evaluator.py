@@ -12,10 +12,10 @@ class FakeGraph:
     def __init__(self, result: dict[str, Any]) -> None:
         self.result = result
         self.input: dict[str, Any] | None = None
-        self.config: dict[str, int] | None = None
+        self.config: dict[str, Any] | None = None
 
     async def ainvoke(
-        self, input: dict[str, Any], config: dict[str, int]
+        self, input: dict[str, Any], config: dict[str, Any]
     ) -> dict[str, Any]:
         self.input = input
         self.config = config
@@ -53,7 +53,7 @@ def test_adapter_passes_question_and_attachment_to_graph(tmp_path: Path) -> None
         "file_name": "../../notes.txt",
         "file_path": str(tmp_path / "attachments" / "task-one_notes.txt"),
     }
-    assert graph.config == {"recursion_limit": 5}
+    assert graph.config == {"recursion_limit": 5, "run_name": "gaia-agent-run"}
     assert (
         tmp_path / "attachments" / "task-one_notes.txt"
     ).read_bytes() == b"attachment content"
@@ -123,3 +123,43 @@ def test_adapter_reports_attachment_download_error(tmp_path: Path) -> None:
         asyncio.run(
             adapter.run(FakeGraph({"final_answer": "answer"}), recursion_limit=5)
         )
+
+
+def test_adapter_propagates_langfuse_callback_and_safe_metadata(tmp_path: Path) -> None:
+    class FakeContext:
+        def __enter__(self) -> None:
+            return None
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    class FakeTracing:
+        callback = object()
+        task_id: str | None = None
+
+        def task_context(self, task_id: str) -> FakeContext:
+            self.task_id = task_id
+            return FakeContext()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"task_id": "task-four", "question": "Answer this.", "file_name": ""},
+        )
+
+    graph = FakeGraph({"final_answer": "answer"})
+    tracing = FakeTracing()
+    adapter = GaiaEvaluatorAdapter(
+        "http://evaluator.test",
+        tmp_path / "attachments",
+        transport=httpx.MockTransport(handler),
+    )
+
+    asyncio.run(adapter.run(graph, recursion_limit=5, tracing=tracing))
+
+    assert tracing.task_id == "task-four"
+    assert graph.config == {
+        "recursion_limit": 5,
+        "run_name": "gaia-agent-run",
+        "callbacks": [tracing.callback],
+    }
