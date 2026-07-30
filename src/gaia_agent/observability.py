@@ -1,17 +1,14 @@
 """Optional observability setup at the application invocation boundary."""
 
-import logging
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol
 
-LOGGER = logging.getLogger(__name__)
 GRAPH_NAME = "gaia-agent"
 GRAPH_VERSION = "0.1.0"
 
 
 class LangfuseSettings(Protocol):
-    langfuse_tracing_enabled: bool
     langfuse_public_key: str | None
     langfuse_secret_key: str | None
     langfuse_base_url: str
@@ -45,17 +42,20 @@ class LangfuseTracing:
         self.client.flush()
 
 
+class LangfuseConfigurationError(RuntimeError):
+    """Raised when explicitly requested Langfuse tracing is not configured."""
+
+
 def create_langfuse_tracing(
-    settings: LangfuseSettings,
+    settings: LangfuseSettings, *, enabled: bool
 ) -> LangfuseTracing | None:
-    """Create Langfuse tracing only when it is explicitly enabled and configured."""
-    if not settings.langfuse_tracing_enabled:
+    """Create tracing only for an explicit run-level opt-in."""
+    if not enabled:
         return None
     if not settings.langfuse_public_key or not settings.langfuse_secret_key:
-        LOGGER.warning(
-            "Langfuse tracing is enabled but credentials are missing; continuing without tracing."
+        raise LangfuseConfigurationError(
+            "Langfuse tracing requires LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY."
         )
-        return None
 
     try:
         # Optional runtime dependency: disabled tracing must not import or initialize Langfuse.
@@ -74,6 +74,7 @@ def create_langfuse_tracing(
             propagate_attributes=propagate_attributes,
             environment=settings.langfuse_tracing_environment,
         )
-    except Exception:
-        LOGGER.warning("Langfuse tracing is unavailable; continuing without tracing.")
-        return None
+    except Exception as error:
+        raise LangfuseConfigurationError(
+            "Langfuse tracing could not be initialized; check its configuration."
+        ) from error

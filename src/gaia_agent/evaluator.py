@@ -50,6 +50,7 @@ class GaiaEvaluatorAdapter:
         graph: CompiledGraph,
         *,
         recursion_limit: int,
+        trace_enabled: bool = False,
         tracing: LangfuseTracing | None = None,
     ) -> TaskOutput:
         async with httpx.AsyncClient(
@@ -73,7 +74,9 @@ class GaiaEvaluatorAdapter:
             "recursion_limit": recursion_limit,
             "run_name": "gaia-agent-run",
         }
-        if tracing is not None:
+        if trace_enabled:
+            if tracing is None:
+                raise GaiaEvaluatorError("Tracing was requested but is unavailable.")
             config["callbacks"] = [tracing.callback]
             with tracing.task_context(task_input["task_id"]):
                 result = await graph.ainvoke(graph_input, config=config)

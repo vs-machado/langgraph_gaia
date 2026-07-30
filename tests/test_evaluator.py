@@ -22,7 +22,7 @@ class FakeGraph:
         return self.result
 
 
-def test_adapter_passes_question_and_attachment_to_graph(tmp_path: Path) -> None:
+def test_adapter_runs_without_trace_callbacks_by_default(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/random-question":
             return httpx.Response(
@@ -125,7 +125,9 @@ def test_adapter_reports_attachment_download_error(tmp_path: Path) -> None:
         )
 
 
-def test_adapter_propagates_langfuse_callback_and_safe_metadata(tmp_path: Path) -> None:
+def test_adapter_propagates_trace_callback_when_explicitly_supplied(
+    tmp_path: Path,
+) -> None:
     class FakeContext:
         def __enter__(self) -> None:
             return None
@@ -155,7 +157,9 @@ def test_adapter_propagates_langfuse_callback_and_safe_metadata(tmp_path: Path) 
         transport=httpx.MockTransport(handler),
     )
 
-    asyncio.run(adapter.run(graph, recursion_limit=5, tracing=tracing))
+    asyncio.run(
+        adapter.run(graph, recursion_limit=5, trace_enabled=True, tracing=tracing)
+    )
 
     assert tracing.task_id == "task-four"
     assert graph.config == {

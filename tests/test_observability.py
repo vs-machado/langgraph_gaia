@@ -2,12 +2,16 @@ import sys
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
-from gaia_agent.observability import create_langfuse_tracing
+import pytest
+
+from gaia_agent.observability import (
+    LangfuseConfigurationError,
+    create_langfuse_tracing,
+)
 
 
 def _settings(**overrides: Any) -> SimpleNamespace:
     values = {
-        "langfuse_tracing_enabled": False,
         "langfuse_public_key": None,
         "langfuse_secret_key": None,
         "langfuse_base_url": "https://cloud.langfuse.com",
@@ -17,14 +21,17 @@ def _settings(**overrides: Any) -> SimpleNamespace:
     return SimpleNamespace(**values)
 
 
-def test_langfuse_tracing_is_disabled_without_importing_sdk() -> None:
-    assert create_langfuse_tracing(_settings()) is None
+def test_langfuse_tracing_is_disabled_without_explicit_run_opt_in() -> None:
+    settings = _settings(langfuse_public_key="pk-test", langfuse_secret_key="sk-test")
+
+    assert create_langfuse_tracing(settings, enabled=False) is None
 
 
-def test_langfuse_tracing_requires_both_credentials() -> None:
-    settings = _settings(langfuse_tracing_enabled=True, langfuse_public_key="pk-test")
+def test_langfuse_tracing_requires_both_credentials_when_requested() -> None:
+    settings = _settings(langfuse_public_key="pk-test")
 
-    assert create_langfuse_tracing(settings) is None
+    with pytest.raises(LangfuseConfigurationError, match="PUBLIC_KEY"):
+        create_langfuse_tracing(settings, enabled=True)
 
 
 def test_langfuse_tracing_builds_callback_without_network(monkeypatch: Any) -> None:
@@ -60,12 +67,11 @@ def test_langfuse_tracing_builds_callback_without_network(monkeypatch: Any) -> N
     monkeypatch.setitem(sys.modules, "langfuse", fake_langfuse)
     monkeypatch.setitem(sys.modules, "langfuse.langchain", fake_langchain)
     settings = _settings(
-        langfuse_tracing_enabled=True,
         langfuse_public_key="pk-test",
         langfuse_secret_key="sk-test",
     )
 
-    tracing = create_langfuse_tracing(settings)
+    tracing = create_langfuse_tracing(settings, enabled=True)
 
     assert tracing is not None
     assert calls["client"] == {

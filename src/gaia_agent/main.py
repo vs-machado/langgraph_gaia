@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 
 from gaia_agent.config import settings
@@ -6,17 +7,28 @@ from gaia_agent.graph.builder import build_graph
 from gaia_agent.observability import create_langfuse_tracing
 
 
-async def main() -> None:
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run one GAIA evaluator task.")
+    parser.add_argument(
+        "--trace",
+        action="store_true",
+        help="send this run's LangGraph trace to the configured Langfuse instance",
+    )
+    return parser.parse_args()
+
+
+async def main(*, trace_enabled: bool = False) -> None:
     graph = build_graph()
     adapter = GaiaEvaluatorAdapter(
         settings.gaia_evaluator_url,
         settings.attachment_work_dir,
     )
-    tracing = create_langfuse_tracing(settings)
+    tracing = create_langfuse_tracing(settings, enabled=trace_enabled)
     try:
         result = await adapter.run(
             graph,
             recursion_limit=settings.max_super_steps,
+            trace_enabled=trace_enabled,
             tracing=tracing,
         )
     finally:
@@ -26,4 +38,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(main(trace_enabled=parse_args().trace))
