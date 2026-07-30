@@ -1,0 +1,24 @@
+import ast
+from pathlib import Path
+
+
+def test_supervisor_prompt_requires_minimal_final_answers() -> None:
+    source_path = (
+        Path(__file__).parents[1] / "src" / "gaia_agent" / "nodes" / "supervisor.py"
+    )
+    module = ast.parse(source_path.read_text(encoding="utf-8"))
+    assignment = next(
+        node
+        for node in module.body
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "SUPERVISOR_SYSTEM_PROMPT"
+            for target in node.targets
+        )
+    )
+    prompt = ast.literal_eval(assignment.value)
+
+    assert "only the requested answer" in prompt
+    assert "no explanation, labels, preface, or extra sentence" in prompt
+    assert "unless the task explicitly asks for explanation" in prompt
+    assert "only the value or values in the requested format" in prompt
