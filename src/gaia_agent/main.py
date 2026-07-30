@@ -27,7 +27,8 @@ async def main(*, trace_enabled: bool = False) -> None:
     try:
         result = await adapter.run(
             graph,
-            recursion_limit=settings.max_super_steps,
+            recursion_limit=settings.graph_recursion_limit,
+            max_agent_steps=settings.max_agent_steps,
             trace_enabled=trace_enabled,
             tracing=tracing,
         )

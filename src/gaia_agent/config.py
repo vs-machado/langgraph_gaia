@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model: str
     deepseek_api_key: str
-    max_super_steps: int = 5
+    max_agent_steps: int = 5
     gaia_evaluator_url: str = "http://127.0.0.1:8000"
     attachment_work_dir: Path = Path(".gaia_attachments")
     langfuse_public_key: str | None = None
@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     langfuse_tracing_environment: str = "development"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
+    @property
+    def graph_recursion_limit(self) -> int:
+        """Reserve graph structure headroom around the configured agent turns."""
+        return self.max_agent_steps * 2 + 2
 
 
 settings = Settings()

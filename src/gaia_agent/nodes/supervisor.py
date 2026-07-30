@@ -1,3 +1,5 @@
+from langchain_core.runnables import RunnableConfig
+
 from gaia_agent.graph.state import AgentState
 from gaia_agent.llm.models import supervisor_llm
 
@@ -10,7 +12,10 @@ SUPERVISOR_SYSTEM_PROMPT = (
 )
 
 
-async def supervisor(state: AgentState) -> dict:
+async def supervisor(state: AgentState, config: RunnableConfig) -> dict:
+    max_agent_steps = config.get("configurable", {}).get("max_agent_steps", 5)
+    agent_steps = state.get("agent_steps", 0) + 1
+    force_final_answer = agent_steps >= max_agent_steps
     task_content = state["question"]
     if file_path := state.get("file_path"):
         task_content = f"{task_content}\n\nLocal attachment path: {file_path}"
@@ -18,7 +23,15 @@ async def supervisor(state: AgentState) -> dict:
         [
             {
                 "role": "system",
-                "content": SUPERVISOR_SYSTEM_PROMPT,
+                "content": (
+                    SUPERVISOR_SYSTEM_PROMPT
+                    if not force_final_answer
+                    else (
+                        f"{SUPERVISOR_SYSTEM_PROMPT} This is the final permitted "
+                        "reasoning turn. Do not use tools. Synthesize the best final "
+                        "answer from the evidence collected so far."
+                    )
+                ),
             },
             {
                 "role": "user",
@@ -33,5 +46,7 @@ async def supervisor(state: AgentState) -> dict:
                 "role": "assistant",
                 "content": answer,
             }
-        ]
+        ],
+        "agent_steps": agent_steps,
+        "force_final_answer": force_final_answer,
     }

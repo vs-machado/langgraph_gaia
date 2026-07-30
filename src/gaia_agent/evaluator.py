@@ -50,6 +50,7 @@ class GaiaEvaluatorAdapter:
         graph: CompiledGraph,
         *,
         recursion_limit: int,
+        max_agent_steps: int,
         trace_enabled: bool = False,
         tracing: LangfuseTracing | None = None,
     ) -> TaskOutput:
@@ -73,6 +74,7 @@ class GaiaEvaluatorAdapter:
         config: dict[str, Any] = {
             "recursion_limit": recursion_limit,
             "run_name": "gaia-agent-run",
+            "configurable": {"max_agent_steps": max_agent_steps},
         }
         if trace_enabled:
             if tracing is None:

@@ -44,7 +44,7 @@ def test_adapter_runs_without_trace_callbacks_by_default(tmp_path: Path) -> None
         transport=httpx.MockTransport(handler),
     )
 
-    output = asyncio.run(adapter.run(graph, recursion_limit=5))
+    output = asyncio.run(adapter.run(graph, recursion_limit=12, max_agent_steps=5))
 
     assert output == {"task_id": "task-one", "final_answer": "answer"}
     assert graph.input == {
@@ -53,7 +53,11 @@ def test_adapter_runs_without_trace_callbacks_by_default(tmp_path: Path) -> None
         "file_name": "../../notes.txt",
         "file_path": str(tmp_path / "attachments" / "task-one_notes.txt"),
     }
-    assert graph.config == {"recursion_limit": 5, "run_name": "gaia-agent-run"}
+    assert graph.config == {
+        "recursion_limit": 12,
+        "run_name": "gaia-agent-run",
+        "configurable": {"max_agent_steps": 5},
+    }
     assert (
         tmp_path / "attachments" / "task-one_notes.txt"
     ).read_bytes() == b"attachment content"
@@ -74,7 +78,7 @@ def test_adapter_skips_download_when_question_has_no_file(tmp_path: Path) -> Non
         transport=httpx.MockTransport(handler),
     )
 
-    output = asyncio.run(adapter.run(graph, recursion_limit=5))
+    output = asyncio.run(adapter.run(graph, recursion_limit=12, max_agent_steps=5))
 
     assert output == {"task_id": "task-two", "final_answer": "answer"}
     assert graph.input == {
@@ -96,7 +100,11 @@ def test_adapter_reports_malformed_question(tmp_path: Path) -> None:
 
     with pytest.raises(GaiaEvaluatorError, match="malformed"):
         asyncio.run(
-            adapter.run(FakeGraph({"final_answer": "answer"}), recursion_limit=5)
+            adapter.run(
+                FakeGraph({"final_answer": "answer"}),
+                recursion_limit=12,
+                max_agent_steps=5,
+            )
         )
 
 
@@ -121,7 +129,11 @@ def test_adapter_reports_attachment_download_error(tmp_path: Path) -> None:
 
     with pytest.raises(GaiaEvaluatorError, match="download"):
         asyncio.run(
-            adapter.run(FakeGraph({"final_answer": "answer"}), recursion_limit=5)
+            adapter.run(
+                FakeGraph({"final_answer": "answer"}),
+                recursion_limit=12,
+                max_agent_steps=5,
+            )
         )
 
 
@@ -158,12 +170,19 @@ def test_adapter_propagates_trace_callback_when_explicitly_supplied(
     )
 
     asyncio.run(
-        adapter.run(graph, recursion_limit=5, trace_enabled=True, tracing=tracing)
+        adapter.run(
+            graph,
+            recursion_limit=12,
+            max_agent_steps=5,
+            trace_enabled=True,
+            tracing=tracing,
+        )
     )
 
     assert tracing.task_id == "task-four"
     assert graph.config == {
-        "recursion_limit": 5,
+        "recursion_limit": 12,
         "run_name": "gaia-agent-run",
+        "configurable": {"max_agent_steps": 5},
         "callbacks": [tracing.callback],
     }

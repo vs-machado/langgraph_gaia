@@ -50,13 +50,20 @@ def build_graph():
     builder.add_edge(START, "supervisor")
     builder.add_conditional_edges(
         "supervisor",
-        tools_condition,
+        route_after_supervisor,
         {
             "tools": "tools",
-            END: "finalize",
+            "finalize": "finalize",
         },
     )
     builder.add_edge("tools", "supervisor")
     builder.add_edge("finalize", END)
 
     return builder.compile()
+
+
+def route_after_supervisor(state: AgentState) -> str:
+    """Route the configured final reasoning turn directly to finalization."""
+    if state.get("force_final_answer"):
+        return "finalize"
+    return "tools" if tools_condition(state) == "tools" else "finalize"

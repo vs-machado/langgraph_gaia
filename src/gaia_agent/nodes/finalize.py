@@ -7,8 +7,10 @@ def finalize(state: AgentState) -> dict[str, str]:
     """Copy the final assistant message into the agent's output field."""
     for message in reversed(state["messages"]):
         if _message_role(message) == "assistant":
-            return {"final_answer": _message_content(message).strip()}
-    return {"final_answer": ""}
+            content = _message_content(message).strip()
+            if content:
+                return {"final_answer": content}
+    raise RuntimeError("Finalization requires a non-empty assistant answer.")
 
 
 def _message_role(message: Any) -> str | None:
