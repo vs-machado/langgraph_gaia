@@ -39,6 +39,10 @@ def test_compatible_question_and_submission_endpoints() -> None:
             "file_name": "",
         }
 
+        limited_questions = client.get("/questions?limit=1")
+        assert limited_questions.status_code == 200
+        assert len(limited_questions.json()) == 1
+
         response = client.post(
             "/submit",
             json={

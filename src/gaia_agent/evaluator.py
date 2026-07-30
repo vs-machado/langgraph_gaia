@@ -60,13 +60,61 @@ class GaiaEvaluatorAdapter:
             transport=self.transport,
         ) as client:
             question = await self._fetch_question(client)
-            task_input: TaskInput = {
-                "task_id": question["task_id"],
-                "question": question["question"],
-                "file_name": question["file_name"] or None,
-            }
-            graph_input: dict[str, Any] = dict(task_input)
-            if question["file_name"]:
+        return await self.run_question(
+            graph,
+            question,
+            recursion_limit=recursion_limit,
+            max_agent_steps=max_agent_steps,
+            trace_enabled=trace_enabled,
+            tracing=tracing,
+        )
+
+    async def list_questions(
+        self, *, limit: int | None = None
+    ) -> list[EvaluatorQuestion]:
+        """Return public evaluator questions for the local operator interface."""
+        async with httpx.AsyncClient(
+            base_url=self.api_url,
+            timeout=httpx.Timeout(HTTP_TIMEOUT_SECONDS),
+            transport=self.transport,
+        ) as client:
+            try:
+                params = {"limit": limit} if limit is not None else None
+                response = await client.get("/questions", params=params)
+                response.raise_for_status()
+                payload = response.json()
+            except (httpx.HTTPError, ValueError) as error:
+                raise GaiaEvaluatorError(
+                    "Unable to fetch evaluator questions."
+                ) from error
+
+        if not isinstance(payload, list):
+            raise GaiaEvaluatorError("Evaluator questions response is malformed.")
+        return [self._question_from_payload(item) for item in payload]
+
+    async def run_question(
+        self,
+        graph: CompiledGraph,
+        question: EvaluatorQuestion,
+        *,
+        recursion_limit: int,
+        max_agent_steps: int,
+        trace_enabled: bool = False,
+        tracing: LangfuseTracing | None = None,
+    ) -> TaskOutput:
+        """Run one already-selected public evaluator question through the graph."""
+        task_input: TaskInput = {
+            "task_id": question["task_id"],
+            "question": question["question"],
+            "file_name": question["file_name"] or None,
+        }
+        graph_input: dict[str, Any] = dict(task_input)
+        if question["file_name"]:
+            async with httpx.AsyncClient(
+                base_url=self.api_url,
+                timeout=httpx.Timeout(HTTP_TIMEOUT_SECONDS),
+                transport=self.transport,
+            ) as client:
                 graph_input["file_path"] = str(
                     await self._download_attachment(client, question)
                 )
@@ -96,6 +144,10 @@ class GaiaEvaluatorAdapter:
                 "Unable to fetch GAIA evaluator question."
             ) from error
 
+        return self._question_from_payload(payload)
+
+    @staticmethod
+    def _question_from_payload(payload: Any) -> EvaluatorQuestion:
         if not isinstance(payload, dict):
             raise GaiaEvaluatorError("GAIA evaluator question response is malformed.")
         task_id = payload.get("task_id")

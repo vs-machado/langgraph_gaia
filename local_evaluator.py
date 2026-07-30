@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -165,8 +165,13 @@ def create_app(initial_questions: list[dict[str, Any]] | None = None) -> FastAPI
     )
 
     @app.get("/questions")
-    async def get_questions() -> list[dict[str, Any]]:
-        return [public_question(item) for item in app.state.questions.values()]
+    async def get_questions(
+        limit: int = Query(default=SAMPLE_SIZE, ge=1, le=SAMPLE_SIZE),
+    ) -> list[dict[str, Any]]:
+        """Return up to ``limit`` questions from the startup sample."""
+        return [
+            public_question(item) for item in list(app.state.questions.values())[:limit]
+        ]
 
     @app.get("/random-question")
     async def get_random_question() -> dict[str, Any]:

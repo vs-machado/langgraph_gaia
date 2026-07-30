@@ -12,7 +12,8 @@ GAIA evaluator API -> GaiaEvaluatorAdapter -> downloaded local attachment
                                              -> LangGraph agent -> TaskOutput
 ```
 
-The adapter uses `GET /random-question` and, when `file_name` is present,
+The CLI adapter uses `GET /random-question`; the web interface uses
+`GET /questions?limit=N`. When `file_name` is present, both use
 `GET /files/{task_id}`. Attachments are stored in `ATTACHMENT_WORK_DIR` and made
 available to the graph as internal `file_path` state. The graph does not send
 answers to an evaluator submission endpoint.
@@ -42,8 +43,9 @@ answers to an evaluator submission endpoint.
 ## Local evaluator mock
 
 The repository includes a FastAPI development approximation of the evaluator.
-It selects 20 GAIA 2023 Level 1 validation tasks and provides `GET /questions`,
-`GET /random-question`, `GET /files/{task_id}`, and `POST /submit`.
+It selects 20 GAIA 2023 Level 1 validation tasks at startup and provides
+`GET /questions?limit=N` (from 1 to 20), `GET /random-question`,
+`GET /files/{task_id}`, and `POST /submit`.
 
 ```shell
 uv run uvicorn local_evaluator:app
@@ -60,8 +62,21 @@ With the evaluator running and `.env` configured:
 uv run python -m gaia_agent.main
 ```
 
-The graph has a hard five-super-step recursion limit. Exceeding it raises
-`GraphRecursionError`.
+The agent has a five-turn reasoning budget. On the fifth turn it synthesizes a
+final answer without using more tools; a separate internal recursion limit
+leaves room for graph finalization.
+
+## Web interface
+
+Run the local evaluator first, then launch the Gradio interface:
+
+```shell
+uv run python -m gaia_agent.app
+```
+
+Choose **Questions to load** (1 to 20; default 20), use **Load questions** to view
+that many public evaluator tasks, choose one, and use **Run selected task** to
+see its final agent answer in the table. The interface does not submit answers.
 
 ## Tools
 

@@ -89,6 +89,50 @@ def test_adapter_skips_download_when_question_has_no_file(tmp_path: Path) -> Non
     assert not (tmp_path / "attachments").exists()
 
 
+def test_adapter_lists_and_runs_a_selected_question(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/questions":
+            assert request.url.params["limit"] == "1"
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "task_id": "task-selected",
+                        "question": "Read the selected attachment.",
+                        "file_name": "notes.txt",
+                    }
+                ],
+            )
+        if request.url.path == "/files/task-selected":
+            return httpx.Response(200, content=b"selected attachment")
+        return httpx.Response(404)
+
+    graph = FakeGraph({"final_answer": "selected answer"})
+    adapter = GaiaEvaluatorAdapter(
+        "http://evaluator.test",
+        tmp_path / "attachments",
+        transport=httpx.MockTransport(handler),
+    )
+
+    questions = asyncio.run(adapter.list_questions(limit=1))
+    output = asyncio.run(
+        adapter.run_question(
+            graph,
+            questions[0],
+            recursion_limit=12,
+            max_agent_steps=5,
+        )
+    )
+
+    assert output == {"task_id": "task-selected", "final_answer": "selected answer"}
+    assert graph.input == {
+        "task_id": "task-selected",
+        "question": "Read the selected attachment.",
+        "file_name": "notes.txt",
+        "file_path": str(tmp_path / "attachments" / "task-selected_notes.txt"),
+    }
+
+
 def test_adapter_reports_malformed_question(tmp_path: Path) -> None:
     adapter = GaiaEvaluatorAdapter(
         "http://evaluator.test",
