@@ -1,38 +1,110 @@
 # LangGraph GAIA
 
-A clean workspace for building a GAIA submission agent with LangGraph. LangGraph
-is intentionally not installed or initialized yet.
+A local development workspace for a GAIA task-solving agent. The agent fetches a
+public task from a GAIA evaluator API, optionally downloads its attachment, and
+runs a bounded LangGraph tool loop to produce a `TaskOutput` containing the task
+ID and final answer.
 
-The repository includes a FastAPI approximation of the GAIA course scoring API
-so the submission flow can be developed locally before using the official API.
+## Architecture
+
+```text
+GAIA evaluator API -> GaiaEvaluatorAdapter -> downloaded local attachment
+                                             -> LangGraph agent -> TaskOutput
+```
+
+The adapter uses `GET /random-question` and, when `file_name` is present,
+`GET /files/{task_id}`. Attachments are stored in `ATTACHMENT_WORK_DIR` and made
+available to the graph as internal `file_path` state. The graph does not send
+answers to an evaluator submission endpoint.
 
 ## Setup
 
-1. Accept the access conditions for the
+1. Accept access conditions for the
    [GAIA dataset](https://huggingface.co/datasets/gaia-benchmark/GAIA).
-2. Create and activate a virtual environment.
-3. Install the project with `pip install -e ".[dev]"`.
-4. Log in with `hf auth login`, or copy `.env.example` to `.env` and set
-   `HF_TOKEN`.
+2. Install dependencies:
 
-## Local evaluator
+   ```shell
+   uv sync --all-extras
+   ```
 
-Start the mock API:
+3. Copy `.env.example` to `.env` and set at least:
+
+   ```dotenv
+   MODEL=
+   DEEPSEEK_API_KEY=
+   GAIA_EVALUATOR_URL=http://127.0.0.1:8000
+   ATTACHMENT_WORK_DIR=.gaia_attachments
+   ```
+
+   `MODEL` is the LiteLLM model identifier used by the agent. `HF_TOKEN` is also
+   required when starting the bundled evaluator against the gated GAIA dataset.
+
+## Local evaluator mock
+
+The repository includes a FastAPI development approximation of the evaluator.
+It selects 20 GAIA 2023 Level 1 validation tasks and provides `GET /questions`,
+`GET /random-question`, `GET /files/{task_id}`, and `POST /submit`.
 
 ```shell
-uvicorn local_evaluator:app
+uv run uvicorn local_evaluator:app
 ```
 
-It randomly selects 20 questions from the public GAIA 2023 Level 1 validation
-set and prints the generated seed. Set `GAIA_SAMPLE_SEED` to reproduce a sample.
-The API exposes `GET /questions`, `GET /random-question`,
-`GET /files/{task_id}`, and `POST /submit`.
+Set `GAIA_SAMPLE_SEED` to reproduce its sampled questions. The agent currently
+uses only the question and file endpoints; it does not call `POST /submit`.
 
-`submission.py` points to the local API. The official course endpoint is kept
-there as a commented alternative for later use.
+## Run the agent
 
-## Tests
+With the evaluator running and `.env` configured:
 
 ```shell
-pytest
+uv run python -m gaia_agent.main
+```
+
+The graph has a hard five-super-step recursion limit. Exceeding it raises
+`GraphRecursionError`.
+
+## Tools
+
+The agent has bounded, read-only tools for:
+
+- UTF-8 text plus Markdown source
+- JSON, YAML, and HTML normalization/readable extraction
+- PDF and DOCX text extraction
+- CSV, TSV, and XLSX content extraction
+- Image metadata and OCR when local Tesseract is available
+- Safe mathematical calculation and deterministic list sorting
+- Serper Google-result search (`SERPER_API_KEY`) and readable public HTTP(S) page
+  extraction
+
+## Langfuse development tracing
+
+Tracing is opt-in for each run. Configure the self-hosted development instance
+in `.env`:
+
+```dotenv
+LANGFUSE_BASE_URL=http://localhost:3000
+LANGFUSE_PUBLIC_KEY=
+LANGFUSE_SECRET_KEY=
+LANGFUSE_TRACING_ENVIRONMENT=development
+```
+
+Then run:
+
+```shell
+uv run python -m gaia_agent.main --trace
+```
+
+Without `--trace`, no Langfuse client or callback is initialized, even when
+credentials are present. With `--trace`, both keys are required. Traces can
+include model prompts/responses and tool inputs/outputs; use a development
+instance you trust and do not place secrets or sensitive attachment content in
+tasks you trace.
+
+## Verification
+
+```shell
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest
+git diff --check
 ```
