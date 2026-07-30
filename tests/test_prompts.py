@@ -18,6 +18,7 @@ def test_supervisor_prompt_requires_minimal_final_answers() -> None:
     )
     prompt = ast.literal_eval(assignment.value)
 
+    assert prompt.startswith("You are the execution agent for a GAIA task.")
     assert "only the requested answer" in prompt
     assert "no explanation, labels, preface, or extra sentence" in prompt
     assert "unless the task explicitly asks for explanation" in prompt
