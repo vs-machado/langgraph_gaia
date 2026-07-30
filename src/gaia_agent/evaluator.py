@@ -1,4 +1,4 @@
-"""Adapter from the local evaluator API to the LangGraph agent."""
+"""Adapter from the GAIA evaluator API to the LangGraph agent."""
 
 import re
 from pathlib import Path
@@ -15,8 +15,8 @@ HTTP_TIMEOUT_SECONDS = 10.0
 MAX_ATTACHMENT_BYTES = 10 * 1_048_576
 
 
-class EvaluatorAdapterError(RuntimeError):
-    """A local evaluator response or attachment could not be used safely."""
+class GaiaEvaluatorError(RuntimeError):
+    """A GAIA evaluator response or attachment could not be used safely."""
 
 
 class EvaluatorQuestion(TypedDict):
@@ -31,8 +31,8 @@ class CompiledGraph(Protocol):
     ) -> dict[str, Any]: ...
 
 
-class LocalEvaluatorAdapter:
-    """Fetch evaluator tasks, persist public attachments, and run the graph."""
+class GaiaEvaluatorAdapter:
+    """Fetch GAIA evaluator tasks, persist public attachments, and run the graph."""
 
     def __init__(
         self,
@@ -75,12 +75,12 @@ class LocalEvaluatorAdapter:
             response.raise_for_status()
             payload = response.json()
         except (httpx.HTTPError, ValueError) as error:
-            raise EvaluatorAdapterError(
-                "Unable to fetch evaluator question."
+            raise GaiaEvaluatorError(
+                "Unable to fetch GAIA evaluator question."
             ) from error
 
         if not isinstance(payload, dict):
-            raise EvaluatorAdapterError("Evaluator question response is malformed.")
+            raise GaiaEvaluatorError("GAIA evaluator question response is malformed.")
         task_id = payload.get("task_id")
         question = payload.get("question")
         file_name = payload.get("file_name", "")
@@ -91,7 +91,7 @@ class LocalEvaluatorAdapter:
             or not question.strip()
             or not isinstance(file_name, str)
         ):
-            raise EvaluatorAdapterError("Evaluator question response is malformed.")
+            raise GaiaEvaluatorError("GAIA evaluator question response is malformed.")
         return {
             "task_id": task_id,
             "question": question,
@@ -115,23 +115,23 @@ class LocalEvaluatorAdapter:
                     and content_length.isdigit()
                     and int(content_length) > MAX_ATTACHMENT_BYTES
                 ):
-                    raise EvaluatorAdapterError("Evaluator attachment is too large.")
+                    raise GaiaEvaluatorError("GAIA evaluator attachment is too large.")
                 size = 0
                 with destination.open("wb") as stream:
                     async for chunk in response.aiter_bytes():
                         size += len(chunk)
                         if size > MAX_ATTACHMENT_BYTES:
-                            raise EvaluatorAdapterError(
-                                "Evaluator attachment is too large."
+                            raise GaiaEvaluatorError(
+                                "GAIA evaluator attachment is too large."
                             )
                         stream.write(chunk)
-        except EvaluatorAdapterError:
+        except GaiaEvaluatorError:
             destination.unlink(missing_ok=True)
             raise
         except (httpx.HTTPError, OSError) as error:
             destination.unlink(missing_ok=True)
-            raise EvaluatorAdapterError(
-                "Unable to download evaluator attachment."
+            raise GaiaEvaluatorError(
+                "Unable to download GAIA evaluator attachment."
             ) from error
         return destination
 
@@ -145,8 +145,8 @@ class LocalEvaluatorAdapter:
         try:
             destination.relative_to(root)
         except ValueError as error:
-            raise EvaluatorAdapterError(
-                "Evaluator attachment filename is unsafe."
+            raise GaiaEvaluatorError(
+                "GAIA evaluator attachment filename is unsafe."
             ) from error
         return destination
 
@@ -154,7 +154,7 @@ class LocalEvaluatorAdapter:
     def _to_task_output(task_input: TaskInput, result: dict[str, Any]) -> TaskOutput:
         final_answer = result.get("final_answer")
         if not isinstance(final_answer, str):
-            raise EvaluatorAdapterError("Graph result did not contain a final answer.")
+            raise GaiaEvaluatorError("Graph result did not contain a final answer.")
         return {"task_id": task_input["task_id"], "final_answer": final_answer}
 
 

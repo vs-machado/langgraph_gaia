@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 import pytest
 
-from gaia_agent.evaluator import EvaluatorAdapterError, LocalEvaluatorAdapter
+from gaia_agent.evaluator import GaiaEvaluatorAdapter, GaiaEvaluatorError
 
 
 class FakeGraph:
@@ -38,7 +38,7 @@ def test_adapter_passes_question_and_attachment_to_graph(tmp_path: Path) -> None
         return httpx.Response(404)
 
     graph = FakeGraph({"task_id": "ignored", "final_answer": "answer"})
-    adapter = LocalEvaluatorAdapter(
+    adapter = GaiaEvaluatorAdapter(
         "http://evaluator.test",
         tmp_path / "attachments",
         transport=httpx.MockTransport(handler),
@@ -68,7 +68,7 @@ def test_adapter_skips_download_when_question_has_no_file(tmp_path: Path) -> Non
         )
 
     graph = FakeGraph({"final_answer": "answer"})
-    adapter = LocalEvaluatorAdapter(
+    adapter = GaiaEvaluatorAdapter(
         "http://evaluator.test",
         tmp_path / "attachments",
         transport=httpx.MockTransport(handler),
@@ -86,7 +86,7 @@ def test_adapter_skips_download_when_question_has_no_file(tmp_path: Path) -> Non
 
 
 def test_adapter_reports_malformed_question(tmp_path: Path) -> None:
-    adapter = LocalEvaluatorAdapter(
+    adapter = GaiaEvaluatorAdapter(
         "http://evaluator.test",
         tmp_path / "attachments",
         transport=httpx.MockTransport(
@@ -94,7 +94,7 @@ def test_adapter_reports_malformed_question(tmp_path: Path) -> None:
         ),
     )
 
-    with pytest.raises(EvaluatorAdapterError, match="malformed"):
+    with pytest.raises(GaiaEvaluatorError, match="malformed"):
         asyncio.run(
             adapter.run(FakeGraph({"final_answer": "answer"}), recursion_limit=5)
         )
@@ -113,13 +113,13 @@ def test_adapter_reports_attachment_download_error(tmp_path: Path) -> None:
             )
         return httpx.Response(404)
 
-    adapter = LocalEvaluatorAdapter(
+    adapter = GaiaEvaluatorAdapter(
         "http://evaluator.test",
         tmp_path / "attachments",
         transport=httpx.MockTransport(handler),
     )
 
-    with pytest.raises(EvaluatorAdapterError, match="download"):
+    with pytest.raises(GaiaEvaluatorError, match="download"):
         asyncio.run(
             adapter.run(FakeGraph({"final_answer": "answer"}), recursion_limit=5)
         )
