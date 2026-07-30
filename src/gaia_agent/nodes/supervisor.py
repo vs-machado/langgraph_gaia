@@ -1,7 +1,6 @@
 from gaia_agent.graph.state import AgentState
 from gaia_agent.llm.models import supervisor_llm
 
-
 SUPERVISOR_SYSTEM_PROMPT = (
     "You are the execution agent for a GAIA task. The final response must contain "
     "only the requested answer, with no "

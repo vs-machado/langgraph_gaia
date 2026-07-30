@@ -7,10 +7,9 @@ from urllib.parse import quote
 
 import httpx
 
+from gaia_agent.observability import LangfuseTracing
 from gaia_agent.schemas.input import TaskInput
 from gaia_agent.schemas.output import TaskOutput
-from gaia_agent.observability import LangfuseTracing
-
 
 HTTP_TIMEOUT_SECONDS = 10.0
 MAX_ATTACHMENT_BYTES = 10 * 1_048_576

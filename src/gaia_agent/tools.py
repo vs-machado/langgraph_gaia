@@ -16,8 +16,13 @@ from typing import Callable
 from urllib.parse import urljoin, urlsplit
 
 import httpx
+import yaml
+from docx import Document
 from langchain_core.tools import tool
-
+from openpyxl import load_workbook
+from PIL import Image
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError, PdfStreamError
 
 MAX_READ_BYTES = 1_048_576
 MAX_ATTACHMENT_BYTES = 10 * 1_048_576
@@ -152,8 +157,6 @@ def read_yaml(file_path: str) -> str:
         return "Unable to read YAML: aliases exceed the resource limit."
 
     try:
-        import yaml
-
         normalized = yaml.safe_dump(
             yaml.safe_load(content), allow_unicode=True, sort_keys=True
         ).strip()
@@ -190,9 +193,6 @@ def read_pdf(file_path: str) -> str:
         return "Unable to read PDF: unsupported file type."
 
     try:
-        from pypdf import PdfReader
-        from pypdf.errors import PdfReadError, PdfStreamError
-
         reader = PdfReader(path)
         if reader.is_encrypted:
             return "Unable to read PDF: encrypted files are not supported."
@@ -219,8 +219,6 @@ def read_docx(file_path: str) -> str:
         return f"Unable to read DOCX: {archive_error}."
 
     try:
-        from docx import Document
-
         document = Document(path)
         lines = [paragraph.text for paragraph in document.paragraphs if paragraph.text]
         for table in document.tables:
@@ -273,8 +271,6 @@ def _read_xlsx_file(path: Path) -> str:
         return f"Unable to read spreadsheet: {archive_error}."
 
     try:
-        from openpyxl import load_workbook
-
         workbook = load_workbook(path, read_only=True, data_only=False)
         lines: list[str] = []
         for worksheet in workbook.worksheets:
@@ -307,8 +303,6 @@ def inspect_image(file_path: str) -> str:
         return "Unable to inspect image: invalid path."
 
     try:
-        from PIL import Image
-
         with Image.open(path) as image:
             image.verify()
         with Image.open(path) as image:
@@ -327,7 +321,8 @@ def inspect_image(file_path: str) -> str:
 
 def _extract_ocr_text(image: object) -> str:
     try:
-        import pytesseract
+        # OCR remains optional because the system Tesseract executable may be absent.
+        import pytesseract  # noqa: PLC0415
 
         pytesseract.get_tesseract_version()
         text = pytesseract.image_to_string(image).strip()

@@ -2,7 +2,6 @@ from fastapi.testclient import TestClient
 
 from local_evaluator import answers_match, create_app
 
-
 QUESTIONS = [
     {
         "task_id": "one",

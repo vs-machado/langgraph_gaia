@@ -5,21 +5,21 @@ from openpyxl import Workbook
 from PIL import Image
 from pypdf import PdfWriter
 
+from gaia_agent import tools as tools_module
 from gaia_agent.tools import (
+    browse_web_page,
     calculate,
     inspect_image,
-    read_html,
-    read_json,
     read_docx,
     read_file,
+    read_html,
+    read_json,
     read_pdf,
     read_spreadsheet,
     read_yaml,
     reorder_list,
-    browse_web_page,
     web_search,
 )
-from gaia_agent import tools as tools_module
 
 
 class _FakeResponse:

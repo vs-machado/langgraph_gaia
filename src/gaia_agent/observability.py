@@ -5,7 +5,6 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol
 
-
 LOGGER = logging.getLogger(__name__)
 GRAPH_NAME = "gaia-agent"
 GRAPH_VERSION = "0.1.0"
@@ -59,8 +58,9 @@ def create_langfuse_tracing(
         return None
 
     try:
-        from langfuse import Langfuse, propagate_attributes
-        from langfuse.langchain import CallbackHandler
+        # Optional runtime dependency: disabled tracing must not import or initialize Langfuse.
+        from langfuse import Langfuse, propagate_attributes  # noqa: PLC0415
+        from langfuse.langchain import CallbackHandler  # noqa: PLC0415
 
         client = Langfuse(
             public_key=settings.langfuse_public_key,

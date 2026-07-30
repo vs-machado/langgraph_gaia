@@ -91,8 +91,9 @@ def answers_match(model_answer: str | int | float, ground_truth: str) -> bool:
 
 
 def load_sample() -> list[dict[str, Any]]:
-    from datasets import load_dataset
-    from huggingface_hub import snapshot_download
+    # Keep dataset clients lazy so importing the API does not initialize heavy dataset support.
+    from datasets import load_dataset  # noqa: PLC0415
+    from huggingface_hub import snapshot_download  # noqa: PLC0415
 
     token = os.getenv("HF_TOKEN") or None
     dataset_path = snapshot_download(
