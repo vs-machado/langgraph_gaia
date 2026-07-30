@@ -3,6 +3,7 @@ from pathlib import Path
 from docx import Document
 from openpyxl import Workbook
 from PIL import Image
+from pypdf import PdfWriter
 
 from gaia_agent.tools import (
     calculate,
@@ -107,8 +108,6 @@ def test_read_html_extracts_title_and_readable_text(tmp_path: Path) -> None:
 
 
 def test_read_pdf_extracts_text(tmp_path: Path) -> None:
-    from pypdf import PdfWriter
-
     attachment = tmp_path / "empty.pdf"
     writer = PdfWriter()
     writer.add_blank_page(width=72, height=72)
