@@ -12,6 +12,9 @@ SUPERVISOR_SYSTEM_PROMPT = (
 
 
 async def supervisor(state: AgentState) -> dict:
+    task_content = state["question"]
+    if file_path := state.get("file_path"):
+        task_content = f"{task_content}\n\nLocal attachment path: {file_path}"
     answer = await supervisor_llm.chat(
         [
             {
@@ -20,7 +23,7 @@ async def supervisor(state: AgentState) -> dict:
             },
             {
                 "role": "user",
-                "content": state["question"],
+                "content": task_content,
             },
         ]
     )
