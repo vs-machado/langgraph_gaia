@@ -11,7 +11,7 @@ from gaia_agent.evaluator import GaiaEvaluatorAdapter
 from gaia_agent.observability import LangfuseTracing, create_langfuse_tracing
 
 DEFAULT_QUESTION_LIMIT = 20
-MAX_PARALLEL_AGENT_RUNS = 4
+MAX_PARALLEL_AGENT_RUNS = 8
 
 
 @dataclass(frozen=True)

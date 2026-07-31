@@ -99,6 +99,7 @@ def test_run_evaluation_runs_multiple_questions_concurrently() -> None:
         def __init__(self) -> None:
             self.in_flight = 0
             self.max_in_flight = 0
+            self.all_started = asyncio.Event()
 
         async def list_questions(self, *, limit: int):
             return [
@@ -109,7 +110,9 @@ def test_run_evaluation_runs_multiple_questions_concurrently() -> None:
         async def run_question(self, graph, question, **kwargs):
             self.in_flight += 1
             self.max_in_flight = max(self.max_in_flight, self.in_flight)
-            await asyncio.sleep(0)
+            if self.in_flight == 3:
+                self.all_started.set()
+            await asyncio.wait_for(self.all_started.wait(), timeout=0.1)
             self.in_flight -= 1
             return {"task_id": question["task_id"], "final_answer": "answer"}
 
