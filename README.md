@@ -96,6 +96,8 @@ The agent has bounded, read-only tools for:
 - PDF and DOCX text extraction
 - CSV, TSV, and XLSX content extraction
 - Image metadata and OCR when local Tesseract is available
+- Local MP3, WAV, M4A, OGG, and FLAC transcription using faster-whisper
+  (CPU/int8; up to 10 minutes and 10 MB per attachment)
 - Safe mathematical calculation and deterministic list sorting
 - Serper Google-result search (`SERPER_API_KEY`) and readable public HTTP(S) page
   extraction

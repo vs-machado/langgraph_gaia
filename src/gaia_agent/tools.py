@@ -9,6 +9,7 @@ import operator
 import os
 import socket
 import zipfile
+from functools import lru_cache
 from html.parser import HTMLParser
 from ipaddress import ip_address
 from pathlib import Path
@@ -33,6 +34,7 @@ MAX_PDF_PAGES = 50
 MAX_SPREADSHEET_ROWS = 2_000
 MAX_SPREADSHEET_COLUMNS = 100
 MAX_IMAGE_PIXELS = 40_000_000
+MAX_AUDIO_SECONDS = 600
 MAX_WEB_RESPONSE_BYTES = 2 * 1_048_576
 MAX_WEB_OUTPUT_CHARS = 20_000
 MAX_WEB_REDIRECTS = 3
@@ -318,6 +320,67 @@ def inspect_image(file_path: str) -> str:
         return "Unable to inspect image: file is unsupported, malformed, or unreadable."
 
     return f"{metadata}\n{ocr_text}" if ocr_text else metadata
+
+
+@tool
+def transcribe_audio(file_path: str, language: str = "en") -> str:
+    """Transcribe a bounded local MP3, WAV, M4A, OGG, or FLAC audio attachment."""
+    path, error = _attachment_path(file_path)
+    if error:
+        return f"Unable to transcribe audio: {error}."
+    if path is None or path.suffix.lower() not in {
+        ".flac",
+        ".m4a",
+        ".mp3",
+        ".ogg",
+        ".wav",
+    }:
+        return "Unable to transcribe audio: unsupported file type."
+    if not isinstance(language, str) or not language.strip() or len(language) > 10:
+        return "Unable to transcribe audio: language must be a short language code."
+
+    duration = _audio_duration_seconds(path)
+    if duration is None:
+        return "Unable to transcribe audio: file is malformed or unreadable."
+    if duration > MAX_AUDIO_SECONDS:
+        return "Unable to transcribe audio: duration exceeds the resource limit."
+
+    try:
+        segments, _ = _audio_model(os.getenv("GAIA_AUDIO_MODEL", "base.en")).transcribe(
+            str(path),
+            language=language.strip(),
+            beam_size=5,
+            vad_filter=True,
+            condition_on_previous_text=False,
+        )
+        transcript = " ".join(
+            segment.text.strip() for segment in segments if segment.text.strip()
+        )
+    except (ImportError, OSError, RuntimeError, ValueError):
+        return "Unable to transcribe audio: transcription is unavailable or failed."
+
+    return _bounded_text(transcript) if transcript else "Audio contains no speech."
+
+
+def _audio_duration_seconds(path: Path) -> float | None:
+    """Read audio duration before starting the bounded local transcription."""
+    try:
+        import av  # noqa: PLC0415 - audio decoding is loaded only for audio attachments.
+
+        with av.open(str(path)) as container:
+            if container.duration is None:
+                return None
+            return float(container.duration / av.time_base)
+    except (ImportError, OSError, ValueError):
+        return None
+
+
+@lru_cache(maxsize=2)
+def _audio_model(model_name: str):
+    """Load and reuse the local Whisper model only when an audio tool is called."""
+    from faster_whisper import WhisperModel  # noqa: PLC0415
+
+    return WhisperModel(model_name, device="cpu", compute_type="int8")
 
 
 def _extract_ocr_text(image: object) -> str:
@@ -673,6 +736,7 @@ AGENT_TOOLS: list[BaseTool] = [
     read_docx,
     read_spreadsheet,
     inspect_image,
+    transcribe_audio,
     calculate,
     read_json,
     read_yaml,

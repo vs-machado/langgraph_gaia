@@ -18,6 +18,7 @@ from gaia_agent.tools import (
     read_spreadsheet,
     read_yaml,
     reorder_list,
+    transcribe_audio,
     web_search,
 )
 
@@ -204,6 +205,42 @@ def test_inspect_image_reports_malformed_file(tmp_path: Path) -> None:
 
     assert inspect_image.invoke({"file_path": str(attachment)}) == (
         "Unable to inspect image: file is unsupported, malformed, or unreadable."
+    )
+
+
+def test_transcribe_audio_returns_bounded_local_transcript(
+    monkeypatch, tmp_path: Path
+) -> None:
+    attachment = tmp_path / "speech.mp3"
+    attachment.write_bytes(b"audio")
+
+    class FakeSegment:
+        text = " Transcript text. "
+
+    class FakeModel:
+        def transcribe(self, *args, **kwargs):
+            assert kwargs["language"] == "en"
+            return iter([FakeSegment()]), object()
+
+    monkeypatch.setattr(tools_module, "_audio_duration_seconds", lambda path: 4.0)
+    monkeypatch.setattr(tools_module, "_audio_model", lambda model_name: FakeModel())
+
+    assert transcribe_audio.invoke({"file_path": str(attachment)}) == "Transcript text."
+
+
+def test_transcribe_audio_rejects_oversized_duration(
+    monkeypatch, tmp_path: Path
+) -> None:
+    attachment = tmp_path / "speech.mp3"
+    attachment.write_bytes(b"audio")
+    monkeypatch.setattr(
+        tools_module,
+        "_audio_duration_seconds",
+        lambda path: tools_module.MAX_AUDIO_SECONDS + 1,
+    )
+
+    assert transcribe_audio.invoke({"file_path": str(attachment)}) == (
+        "Unable to transcribe audio: duration exceeds the resource limit."
     )
 
 

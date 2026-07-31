@@ -22,6 +22,7 @@ dependencies = [
     "python-dotenv==1.2.2",
     "uvicorn==0.51.0",
     "gradio[oauth]>=5.25.2",
+    "faster-whisper>=1.2.1",
 ]
 
 [build-system]
