@@ -90,7 +90,7 @@ def answers_match(model_answer: str | int | float, ground_truth: str) -> bool:
     return normalize_text(model_answer) == normalize_text(ground_truth)
 
 
-def load_sample() -> list[dict[str, Any]]:
+def load_question_pool() -> list[dict[str, Any]]:
     # Keep dataset clients lazy so importing the API does not initialize heavy dataset support.
     from datasets import load_dataset  # noqa: PLC0415
     from huggingface_hub import snapshot_download  # noqa: PLC0415
@@ -111,14 +111,10 @@ def load_sample() -> list[dict[str, Any]]:
             f"Expected at least {SAMPLE_SIZE} questions, found {len(dataset)}."
         )
 
-    configured_seed = os.getenv("GAIA_SAMPLE_SEED")
-    seed = int(configured_seed) if configured_seed else secrets.randbits(64)
-    print(f"GAIA sample seed: {seed}")
-    selected_indexes = random.Random(seed).sample(range(len(dataset)), SAMPLE_SIZE)
     root = Path(dataset_path).resolve()
-    sample = []
+    questions = []
 
-    for index in selected_indexes:
+    for index in range(len(dataset)):
         row = dict(dataset[index])
         file_path = row.get("file_path")
         resolved_file = None
@@ -134,7 +130,7 @@ def load_sample() -> list[dict[str, Any]]:
             # Hugging Face snapshots use symlinks to files in the shared blob cache.
             resolved_file = candidate.resolve()
 
-        sample.append(
+        questions.append(
             {
                 "task_id": row["task_id"],
                 "question": row["Question"],
@@ -145,17 +141,52 @@ def load_sample() -> list[dict[str, Any]]:
             }
         )
 
-    return sample
+    return questions
+
+
+def sample_questions(
+    question_pool: list[dict[str, Any]],
+    rng: random.Random,
+    limit: int,
+    previous_task_ids: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    sample_size = min(limit, len(question_pool))
+    selected = rng.sample(question_pool, sample_size)
+    if (
+        previous_task_ids is not None
+        and sample_size < len(question_pool)
+        and {question["task_id"] for question in selected} == previous_task_ids
+    ):
+        alternatives = [
+            question
+            for question in question_pool
+            if question["task_id"] not in previous_task_ids
+        ]
+        selected[-1] = rng.choice(alternatives)
+    return selected
 
 
 def create_app(initial_questions: list[dict[str, Any]] | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         load_dotenv()
-        questions = (
-            initial_questions if initial_questions is not None else load_sample()
+        question_pool = (
+            initial_questions if initial_questions is not None else load_question_pool()
         )
-        app.state.questions = {question["task_id"]: question for question in questions}
+        configured_seed = os.getenv("GAIA_SAMPLE_SEED")
+        seed = int(configured_seed) if configured_seed else secrets.randbits(64)
+        print(f"GAIA sample seed: {seed}")
+        app.state.question_rng = random.Random(seed)
+        app.state.question_pool = question_pool
+        app.state.fixed_questions = (
+            sample_questions(question_pool, app.state.question_rng, SAMPLE_SIZE)
+            if configured_seed
+            else None
+        )
+        app.state.questions = {
+            question["task_id"]: question for question in question_pool
+        }
+        app.state.previous_question_ids = None
         yield
 
     app = FastAPI(
@@ -168,14 +199,29 @@ def create_app(initial_questions: list[dict[str, Any]] | None = None) -> FastAPI
     async def get_questions(
         limit: int = Query(default=SAMPLE_SIZE, ge=1, le=SAMPLE_SIZE),
     ) -> list[dict[str, Any]]:
-        """Return up to ``limit`` questions from the startup sample."""
-        return [
-            public_question(item) for item in list(app.state.questions.values())[:limit]
-        ]
+        """Return the configured fixed batch or a fresh random batch."""
+        if app.state.fixed_questions is not None:
+            selected = app.state.fixed_questions[:limit]
+        else:
+            selected = sample_questions(
+                app.state.question_pool,
+                app.state.question_rng,
+                limit,
+                app.state.previous_question_ids,
+            )
+            app.state.previous_question_ids = {
+                question["task_id"] for question in selected
+            }
+        return [public_question(item) for item in selected]
 
     @app.get("/random-question")
     async def get_random_question() -> dict[str, Any]:
-        return public_question(random.choice(list(app.state.questions.values())))
+        question_pool = (
+            app.state.fixed_questions
+            if app.state.fixed_questions is not None
+            else app.state.question_pool
+        )
+        return public_question(app.state.question_rng.choice(question_pool))
 
     @app.get("/files/{task_id}")
     async def get_file(task_id: str) -> FileResponse:

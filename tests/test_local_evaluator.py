@@ -32,7 +32,8 @@ def test_compatible_question_and_submission_endpoints() -> None:
     with TestClient(create_app(QUESTIONS)) as client:
         questions = client.get("/questions")
         assert questions.status_code == 200
-        assert questions.json()[0] == {
+        assert {item["task_id"] for item in questions.json()} == {"one", "two"}
+        assert {item["task_id"]: item for item in questions.json()}["one"] == {
             "task_id": "one",
             "question": "What is two plus two?",
             "Level": "1",
@@ -57,3 +58,23 @@ def test_compatible_question_and_submission_endpoints() -> None:
         assert response.status_code == 200
         assert response.json()["score"] == 50.0
         assert response.json()["correct_count"] == 1
+
+
+def test_question_batches_change_between_requests(monkeypatch) -> None:
+    monkeypatch.delenv("GAIA_SAMPLE_SEED", raising=False)
+    with TestClient(create_app(QUESTIONS)) as client:
+        first = client.get("/questions?limit=1").json()[0]["task_id"]
+        second = client.get("/questions?limit=1").json()[0]["task_id"]
+
+    assert first != second
+
+
+def test_seeded_question_batch_is_fixed(monkeypatch) -> None:
+    monkeypatch.setenv("GAIA_SAMPLE_SEED", "123")
+    with TestClient(create_app(QUESTIONS)) as client:
+        first = client.get("/questions").json()
+        second = client.get("/questions").json()
+    with TestClient(create_app(QUESTIONS)) as client:
+        restarted = client.get("/questions").json()
+
+    assert first == second == restarted

@@ -44,17 +44,20 @@ operator starts a batch run.
 ## Local evaluator mock
 
 The repository includes a FastAPI development approximation of the evaluator.
-It selects 20 GAIA 2023 Level 1 validation tasks at startup and provides
-`GET /questions?limit=N` (from 1 to 20), `GET /random-question`,
+It loads the GAIA 2023 Level 1 validation pool at startup and randomly selects a
+fresh batch for each `GET /questions?limit=N` request (from 1 to 20). It provides
+`GET /random-question`,
 `GET /files/{task_id}`, and `POST /submit`.
 
 ```shell
 uv run uvicorn local_evaluator:app
 ```
 
-Set `GAIA_SAMPLE_SEED` to reproduce its sampled questions. The web interface
-uses `POST /submit` after a successful batch run, allowing the same contract to
-be tested locally before targeting the compatible Hugging Face evaluator.
+Without `GAIA_SAMPLE_SEED`, each benchmark batch gets a fresh sample. Set
+`GAIA_SAMPLE_SEED` in `.env` to reuse the same sampled questions across requests
+and evaluator restarts. The web interface uses `POST /submit` after a successful
+batch run, allowing the same contract to be tested locally before targeting the
+compatible Hugging Face evaluator.
 
 ## Run the agent
 
