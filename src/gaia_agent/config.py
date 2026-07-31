@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     model: str
     deepseek_api_key: str
     max_agent_steps: int = 5
-    gaia_evaluator_url: str = "http://127.0.0.1:8000"
+    gaia_evaluator_url: str = "https://agents-course-unit4-scoring.hf.space"
     attachment_work_dir: Path = Path(".gaia_attachments")
     serper_api_key: str | None = None
     langfuse_public_key: str | None = None

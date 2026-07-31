@@ -34,12 +34,19 @@ operator starts a batch run.
    ```dotenv
    MODEL=
    DEEPSEEK_API_KEY=
-   GAIA_EVALUATOR_URL=http://127.0.0.1:8000
+   GAIA_EVALUATOR_URL=https://agents-course-unit4-scoring.hf.space
    ATTACHMENT_WORK_DIR=.gaia_attachments
    ```
 
    `MODEL` is the LiteLLM model identifier used by the agent. `HF_TOKEN` is also
    required when starting the bundled evaluator against the gated GAIA dataset.
+
+> **Upstream attachment warning:** As verified on July 31, 2026, the official
+> Hugging Face evaluator consistently returned HTTP 404 for sampled PNG, MP3,
+> XLSX, and Python attachments from `GET /files/{task_id}`, reporting that no file
+> path was associated with each task ID. Questions requiring those files cannot
+> be answered reliably until the upstream evaluator restores them, so submission
+> scores may reflect unavailable attachments rather than agent behavior.
 
 ## Local evaluator mock
 
@@ -77,11 +84,14 @@ value to the evaluator.
 
 ## Web interface
 
-Run the local evaluator first, then launch the Gradio interface:
+Launch the Gradio interface:
 
 ```shell
 uv run python -m gaia_agent.app
 ```
+
+To use the bundled local evaluator instead, set
+`GAIA_EVALUATOR_URL=http://127.0.0.1:8000` in `.env` and start it first.
 
 Log in with Hugging Face, choose **Questions to run** (1 to 20; default 20), and
 use **Run Evaluation & Submit All Answers**. It fetches that many public tasks,
