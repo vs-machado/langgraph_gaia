@@ -133,6 +133,8 @@ include model prompts/responses and tool inputs/outputs; use a development
 instance you trust and do not place secrets or sensitive attachment content in
 tasks you trace. In the Gradio interface, enable **Enable Langfuse tracing for
 this batch** for the same explicit opt-in behavior.
+Raw LiteLLM calls are recorded as Langfuse generation observations, including
+DeepSeek `reasoning_content` when the provider returns it.
 
 ## Verification
 

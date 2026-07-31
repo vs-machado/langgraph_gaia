@@ -40,6 +40,7 @@ async def supervisor(state: AgentState, config: RunnableConfig) -> dict:
             response_format={"type": "json_object"},
             thinking={"type": "disabled"},
             max_tokens=1_024,
+            **_generation_options(config),
         )
         return {
             "messages": [answer],
@@ -59,6 +60,7 @@ async def supervisor(state: AgentState, config: RunnableConfig) -> dict:
             tools=tools,
             tool_choice="auto",
             thinking={"type": "enabled"},
+            **_generation_options(config),
         )
     except UnsupportedToolProtocolError:
         # DeepSeek V4 can occasionally expose DSML markup in thinking mode.
@@ -69,6 +71,7 @@ async def supervisor(state: AgentState, config: RunnableConfig) -> dict:
             tools=tools,
             tool_choice="auto",
             thinking={"type": "disabled"},
+            **_generation_options(config),
         )
 
     return {
@@ -78,7 +81,7 @@ async def supervisor(state: AgentState, config: RunnableConfig) -> dict:
     }
 
 
-async def format_final_answer(state: AgentState) -> dict:
+async def format_final_answer(state: AgentState, config: RunnableConfig) -> dict:
     """Emit the final answer through DeepSeek's JSON-only, non-thinking mode."""
     task_content = state["question"]
     if file_path := state.get("file_path"):
@@ -89,6 +92,7 @@ async def format_final_answer(state: AgentState) -> dict:
         response_format={"type": "json_object"},
         thinking={"type": "disabled"},
         max_tokens=1_024,
+        **_generation_options(config),
     )
     return {"messages": [answer]}
 
@@ -116,3 +120,10 @@ def _final_answer_messages(
         SystemMessage(content=FINAL_ANSWER_SYSTEM_PROMPT),
         HumanMessage(content="\n\n".join(sections)),
     ]
+
+
+def _generation_options(config: RunnableConfig) -> dict[str, object]:
+    generation_client = config.get("configurable", {}).get("langfuse_client")
+    if generation_client is None:
+        return {}
+    return {"generation_client": generation_client}

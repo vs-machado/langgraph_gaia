@@ -160,6 +160,94 @@ def test_litellm_client_replays_deepseek_reasoning_content(monkeypatch) -> None:
     assert response.content == "2"
 
 
+def test_litellm_client_logs_deepseek_reasoning(monkeypatch) -> None:
+    client_module = importlib.import_module("gaia_agent.llm.client")
+
+    class FakeGeneration:
+        def __init__(self) -> None:
+            self.updates: list[dict] = []
+            self.ended = False
+
+        def update(self, **kwargs) -> None:
+            self.updates.append(kwargs)
+
+        def end(self) -> None:
+            self.ended = True
+
+    class FakeGenerationClient:
+        def __init__(self) -> None:
+            self.kwargs: dict = {}
+            self.generation = FakeGeneration()
+
+        def start_as_current_observation(self, **kwargs):
+            self.kwargs = kwargs
+            generation = self.generation
+
+            class FakeContext:
+                def __enter__(self):
+                    return generation
+
+                def __exit__(self, *args) -> None:
+                    generation.end()
+
+            return FakeContext()
+
+    async def fake_completion(**kwargs):
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content="2",
+                        reasoning_content="I should calculate this.",
+                        tool_calls=None,
+                    )
+                )
+            ],
+            usage=SimpleNamespace(
+                prompt_tokens=4,
+                completion_tokens=6,
+                total_tokens=10,
+                completion_tokens_details=SimpleNamespace(reasoning_tokens=3),
+            ),
+        )
+
+    monkeypatch.setattr(client_module, "acompletion", fake_completion)
+    generation_client = FakeGenerationClient()
+    response = asyncio.run(
+        client_module.LLMClient("deepseek/deepseek-reasoner").chat(
+            [HumanMessage("Calculate.")],
+            thinking={"type": "enabled"},
+            generation_client=generation_client,
+        )
+    )
+
+    assert response.additional_kwargs["reasoning_content"] == (
+        "I should calculate this."
+    )
+    assert generation_client.kwargs == {
+        "name": "deepseek-chat",
+        "as_type": "generation",
+        "model": "deepseek/deepseek-reasoner",
+        "input": [{"role": "user", "content": "Calculate."}],
+        "metadata": {"provider": "litellm", "thinking": {"type": "enabled"}},
+    }
+    assert generation_client.generation.updates == [
+        {
+            "output": {
+                "content": "2",
+                "reasoning_content": "I should calculate this.",
+            },
+            "usage_details": {
+                "prompt_tokens": 4,
+                "completion_tokens": 6,
+                "total_tokens": 10,
+                "reasoning_tokens": 3,
+            },
+        }
+    ]
+    assert generation_client.generation.ended
+
+
 def test_litellm_client_rejects_unstructured_dsml_tool_calls(monkeypatch) -> None:
     client_module = importlib.import_module("gaia_agent.llm.client")
 

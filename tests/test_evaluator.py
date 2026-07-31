@@ -194,6 +194,7 @@ def test_adapter_propagates_trace_callback_when_explicitly_supplied(
 
     class FakeTracing:
         callback = object()
+        client = object()
         task_id: str | None = None
 
         def task_context(self, task_id: str) -> FakeContext:
@@ -228,7 +229,10 @@ def test_adapter_propagates_trace_callback_when_explicitly_supplied(
     assert graph.config == {
         "recursion_limit": 12,
         "run_name": "gaia-agent-run",
-        "configurable": {"max_agent_steps": 5},
+        "configurable": {
+            "max_agent_steps": 5,
+            "langfuse_client": tracing.client,
+        },
         "callbacks": [tracing.callback],
     }
 

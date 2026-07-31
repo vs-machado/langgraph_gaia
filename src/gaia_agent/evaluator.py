@@ -136,6 +136,7 @@ class GaiaEvaluatorAdapter:
             if tracing is None:
                 raise GaiaEvaluatorError("Tracing was requested but is unavailable.")
             config["callbacks"] = [tracing.callback]
+            config["configurable"]["langfuse_client"] = tracing.client
             with tracing.task_context(task_input["task_id"]):
                 result = await graph.ainvoke(graph_input, config=config)
         else:
