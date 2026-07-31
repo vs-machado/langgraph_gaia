@@ -68,6 +68,10 @@ The agent has a five-turn reasoning budget. On the fifth turn it synthesizes a
 final answer without using more tools; a separate internal recursion limit
 leaves room for graph finalization.
 
+Every candidate answer then passes through a non-thinking, tool-free JSON output
+step. The graph validates that envelope before exposing only its `final_answer`
+value to the evaluator.
+
 ## Web interface
 
 Run the local evaluator first, then launch the Gradio interface:
@@ -94,7 +98,7 @@ The agent has bounded, read-only tools for:
 - UTF-8 text plus Markdown source
 - JSON, YAML, and HTML normalization/readable extraction
 - PDF and DOCX text extraction
-- CSV, TSV, and XLSX content extraction
+- CSV and TSV content extraction; XLSX values, cell coordinates, and RGB fills
 - Image metadata and OCR when local Tesseract is available
 - Local MP3, WAV, M4A, OGG, and FLAC transcription using faster-whisper
   (CPU/int8; up to 10 minutes and 10 MB per attachment)

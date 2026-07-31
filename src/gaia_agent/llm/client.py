@@ -5,6 +5,10 @@ from langchain_core.messages import AIMessage, BaseMessage, convert_to_openai_me
 from litellm import acompletion
 
 
+class UnsupportedToolProtocolError(RuntimeError):
+    """The provider emitted textual tool markup instead of structured calls."""
+
+
 class LLMClient:
     def __init__(self, default_model: str):
         self.default_model = default_model
@@ -33,8 +37,8 @@ class LLMClient:
             tool_calls = _normalize_tool_calls(raw_tool_calls)
         except RuntimeError as error:
             raise RuntimeError(str(error)) from error
-        if not tool_calls and "DSML" in content:
-            raise RuntimeError(
+        if not tool_calls and "dsml" in content.casefold():
+            raise UnsupportedToolProtocolError(
                 "LLM returned unsupported DSML tool-call text instead of structured tool calls."
             )
         if not content and not tool_calls:

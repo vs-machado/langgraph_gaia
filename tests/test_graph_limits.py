@@ -1,5 +1,6 @@
 import asyncio
 import importlib
+import json
 
 from langchain_core.messages import AIMessage
 
@@ -15,13 +16,33 @@ def _build_graph(monkeypatch, answers: list[AIMessage], turns: list[int]):
     async def fake_supervisor(state, config):
         turn = state.get("agent_steps", 0) + 1
         turns.append(turn)
+        answer = answers.pop(0)
+        if turn == MAX_AGENT_STEPS:
+            answer = AIMessage(
+                content=json.dumps({"final_answer": answer.content}),
+                tool_calls=answer.tool_calls,
+            )
         return {
-            "messages": [answers.pop(0)],
+            "messages": [answer],
             "agent_steps": turn,
             "force_final_answer": turn == MAX_AGENT_STEPS,
         }
 
+    async def fake_format_final_answer(state):
+        candidate = next(
+            (
+                message.content
+                for message in reversed(state["messages"])
+                if isinstance(message, AIMessage) and message.content
+            ),
+            "",
+        )
+        return {
+            "messages": [AIMessage(content=json.dumps({"final_answer": candidate}))]
+        }
+
     monkeypatch.setattr(builder, "supervisor", fake_supervisor)
+    monkeypatch.setattr(builder, "format_final_answer", fake_format_final_answer)
     return builder.build_graph()
 
 
@@ -109,7 +130,7 @@ def test_empty_final_turn_surfaces_internal_error(monkeypatch) -> None:
     try:
         _invoke(graph)
     except RuntimeError as error:
-        assert str(error) == "Finalization requires a non-empty assistant answer."
+        assert str(error) == "Final answer JSON contains an empty answer."
     else:
         raise AssertionError("Expected a malformed final answer to fail clearly.")
     assert turns == [1, 2, 3, 4, 5]

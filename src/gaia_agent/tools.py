@@ -274,7 +274,7 @@ def _read_xlsx_file(path: Path) -> str:
         return f"Unable to read spreadsheet: {archive_error}."
 
     try:
-        workbook = load_workbook(path, read_only=True, data_only=False)
+        workbook = load_workbook(path, read_only=False, data_only=False)
         lines: list[str] = []
         for worksheet in workbook.worksheets:
             if (
@@ -288,12 +288,34 @@ def _read_xlsx_file(path: Path) -> str:
                 values = [str(cell.value) for cell in row if cell.value is not None]
                 if values:
                     lines.append(" | ".join(values))
+            styled_cells = [
+                f"{cell.coordinate}: value={cell.value if cell.value is not None else ''}; "
+                f"fill={fill_color}"
+                for row in worksheet.iter_rows()
+                for cell in row
+                if (fill_color := _cell_fill_color(cell)) is not None
+            ]
+            if styled_cells:
+                lines.append(
+                    "Cell styles (coordinate, value, 6-digit RGB fill):\n"
+                    + "\n".join(styled_cells)
+                )
         workbook.close()
     except (OSError, ValueError, TypeError, zipfile.BadZipFile):
         return "Unable to read spreadsheet: file is malformed or unreadable."
 
     text = "\n".join(lines).strip()
     return _bounded_text(text) if text else "Spreadsheet contains no cells."
+
+
+def _cell_fill_color(cell: Any) -> str | None:
+    """Return a solid cell fill as six-digit RGB when XLSX stores one."""
+    if cell.fill.fill_type != "solid" or cell.fill.fgColor.type != "rgb":
+        return None
+    color = cell.fill.fgColor.rgb
+    if not isinstance(color, str) or len(color) not in {6, 8}:
+        return None
+    return color[-6:].upper()
 
 
 @tool

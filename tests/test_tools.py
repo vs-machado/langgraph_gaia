@@ -2,6 +2,7 @@ from pathlib import Path
 
 from docx import Document
 from openpyxl import Workbook
+from openpyxl.styles import PatternFill
 from PIL import Image
 from pypdf import PdfWriter
 
@@ -189,6 +190,22 @@ def test_read_spreadsheet_rejects_malformed_xlsx(tmp_path: Path) -> None:
     assert read_spreadsheet.invoke({"file_path": str(attachment)}) == (
         "Unable to read spreadsheet: file is malformed or encrypted."
     )
+
+
+def test_read_spreadsheet_extracts_xlsx_cell_coordinates_and_fill_colors(
+    tmp_path: Path,
+) -> None:
+    attachment = tmp_path / "map.xlsx"
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet["A1"] = "START"
+    worksheet["B1"].fill = PatternFill(fill_type="solid", fgColor="0099FF")
+    workbook.save(attachment)
+
+    result = read_spreadsheet.invoke({"file_path": str(attachment)})
+
+    assert "START" in result
+    assert "B1: value=; fill=0099FF" in result
 
 
 def test_inspect_image_returns_metadata_without_ocr(tmp_path: Path) -> None:
