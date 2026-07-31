@@ -101,6 +101,7 @@ The agent has bounded, read-only tools for:
 - UTF-8 text plus Markdown source
 - JSON, YAML, and HTML normalization/readable extraction
 - PDF and DOCX text extraction
+- PPTX text extraction grouped by slide
 - CSV and TSV content extraction; XLSX values, cell coordinates, and RGB fills
 - Image metadata and OCR when local Tesseract is available
 - Local MP3, WAV, M4A, OGG, and FLAC transcription using faster-whisper

@@ -7,7 +7,9 @@ import json
 import math
 import operator
 import os
+import re
 import socket
+import xml.etree.ElementTree as ET
 import zipfile
 from functools import lru_cache
 from html.parser import HTMLParser
@@ -31,6 +33,7 @@ MAX_ATTACHMENT_BYTES = 10 * 1_048_576
 MAX_ARCHIVE_BYTES = 40 * 1_048_576
 MAX_EXTRACTED_CHARS = 100_000
 MAX_PDF_PAGES = 50
+MAX_PRESENTATION_SLIDES = 200
 MAX_SPREADSHEET_ROWS = 2_000
 MAX_SPREADSHEET_COLUMNS = 100
 MAX_IMAGE_PIXELS = 40_000_000
@@ -100,11 +103,14 @@ def _check_zip_file(path: Path) -> str | None:
 
 
 def read_file(file_path: str | Path) -> str:
-    """Read a UTF-8 text attachment, returning a concise error on failure."""
+    """Read UTF-8 text or extract slide text from a local PPTX attachment."""
     try:
         path = Path(file_path)
     except (TypeError, ValueError):
         return "Unable to read file: invalid path."
+
+    if path.suffix.lower() == ".pptx":
+        return _read_pptx_path(path)
 
     try:
         if not path.is_file():
@@ -234,6 +240,62 @@ def read_docx(file_path: str) -> str:
 
     text = "\n".join(line for line in lines if line).strip()
     return _bounded_text(text) if text else "DOCX contains no extractable text."
+
+
+@tool
+def read_pptx(file_path: str) -> str:
+    """Extract visible text by slide from a local, non-encrypted PPTX file."""
+    try:
+        path = Path(file_path)
+    except (TypeError, ValueError):
+        return "Unable to read PPTX: invalid path."
+    return _read_pptx_path(path)
+
+
+def _read_pptx_path(path: Path) -> str:
+    checked_path, error = _attachment_path(path)
+    if error:
+        return f"Unable to read PPTX: {error}."
+    if checked_path is None or checked_path.suffix.lower() != ".pptx":
+        return "Unable to read PPTX: unsupported file type."
+
+    archive_error = _check_zip_file(checked_path)
+    if archive_error:
+        return f"Unable to read PPTX: {archive_error}."
+
+    try:
+        with zipfile.ZipFile(checked_path) as archive:
+            slides = sorted(
+                (
+                    (int(match.group(1)), name)
+                    for name in archive.namelist()
+                    if (match := re.fullmatch(r"ppt/slides/slide(\d+)\.xml", name))
+                ),
+                key=lambda item: item[0],
+            )
+            if len(slides) > MAX_PRESENTATION_SLIDES:
+                return "Unable to read PPTX: too many slides."
+
+            sections = []
+            paragraph_tag = "{http://schemas.openxmlformats.org/drawingml/2006/main}p"
+            text_tag = "{http://schemas.openxmlformats.org/drawingml/2006/main}t"
+            for slide_number, name in slides:
+                root = ET.fromstring(archive.read(name))
+                lines = []
+                for paragraph in root.iter(paragraph_tag):
+                    text = "".join(node.text or "" for node in paragraph.iter(text_tag))
+                    if normalized := " ".join(text.split()):
+                        lines.append(normalized)
+                section = f"[Slide {slide_number}]"
+                if lines:
+                    section += "\n" + "\n".join(lines)
+                sections.append(section)
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile, ET.ParseError):
+        return "Unable to read PPTX: file is malformed or unreadable."
+
+    if not sections:
+        return "PPTX contains no slides."
+    return _bounded_text("\n\n".join(sections))
 
 
 @tool
@@ -756,6 +818,7 @@ AGENT_TOOLS: list[BaseTool] = [
     read_file_tool,
     read_pdf,
     read_docx,
+    read_pptx,
     read_spreadsheet,
     inspect_image,
     transcribe_audio,

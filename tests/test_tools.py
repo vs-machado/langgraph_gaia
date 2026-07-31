@@ -1,3 +1,4 @@
+import zipfile
 from pathlib import Path
 
 from docx import Document
@@ -16,6 +17,7 @@ from gaia_agent.tools import (
     read_html,
     read_json,
     read_pdf,
+    read_pptx,
     read_spreadsheet,
     read_yaml,
     reorder_list,
@@ -161,6 +163,36 @@ def test_read_docx_reports_malformed_file(tmp_path: Path) -> None:
 
     assert read_docx.invoke({"file_path": str(attachment)}) == (
         "Unable to read DOCX: file is malformed or encrypted."
+    )
+
+
+def test_read_pptx_extracts_text_by_slide(tmp_path: Path) -> None:
+    attachment = tmp_path / "slides.pptx"
+    with zipfile.ZipFile(attachment, "w") as archive:
+        archive.writestr(
+            "ppt/slides/slide2.xml",
+            '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+            'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            "<a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:sld>",
+        )
+        archive.writestr(
+            "ppt/slides/slide1.xml",
+            '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+            'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            "<a:p><a:r><a:t>Crustaceans</a:t></a:r></a:p></p:sld>",
+        )
+
+    expected = "[Slide 1]\nCrustaceans\n\n[Slide 2]\nSecond slide"
+    assert read_pptx.invoke({"file_path": str(attachment)}) == expected
+    assert read_file(attachment) == expected
+
+
+def test_read_pptx_reports_malformed_file(tmp_path: Path) -> None:
+    attachment = tmp_path / "broken.pptx"
+    attachment.write_bytes(b"not an archive")
+
+    assert read_pptx.invoke({"file_path": str(attachment)}) == (
+        "Unable to read PPTX: file is malformed or encrypted."
     )
 
 
