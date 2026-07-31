@@ -15,8 +15,9 @@ GAIA evaluator API -> GaiaEvaluatorAdapter -> downloaded local attachment
 The CLI adapter uses `GET /random-question`; the web interface uses
 `GET /questions?limit=N`. When `file_name` is present, both use
 `GET /files/{task_id}`. Attachments are stored in `ATTACHMENT_WORK_DIR` and made
-available to the graph as internal `file_path` state. The graph does not send
-answers to an evaluator submission endpoint.
+available to the graph as internal `file_path` state. The web interface maps a
+completed `TaskOutput` to the evaluator submission transport only after the
+operator starts a batch run.
 
 ## Setup
 
@@ -51,8 +52,9 @@ It selects 20 GAIA 2023 Level 1 validation tasks at startup and provides
 uv run uvicorn local_evaluator:app
 ```
 
-Set `GAIA_SAMPLE_SEED` to reproduce its sampled questions. The agent currently
-uses only the question and file endpoints; it does not call `POST /submit`.
+Set `GAIA_SAMPLE_SEED` to reproduce its sampled questions. The web interface
+uses `POST /submit` after a successful batch run, allowing the same contract to
+be tested locally before targeting the compatible Hugging Face evaluator.
 
 ## Run the agent
 
@@ -74,9 +76,16 @@ Run the local evaluator first, then launch the Gradio interface:
 uv run python -m gaia_agent.app
 ```
 
-Choose **Questions to load** (1 to 20; default 20), use **Load questions** to view
-that many public evaluator tasks, choose one, and use **Run selected task** to
-see its final agent answer in the table. The interface does not submit answers.
+Log in with Hugging Face, choose **Questions to run** (1 to 20; default 20), and
+use **Run Evaluation & Submit All Answers**. It fetches that many public tasks,
+runs the agent for each, submits successful answers, and shows the evaluator
+result plus the final-answer table. Locally, `local://langgraph-gaia` is used as
+the agent-code identifier. On a Hugging Face Space, `SPACE_ID` automatically
+produces the public source URL used in the submission.
+
+The Login button uses Gradio's Hugging Face OAuth integration. When developing
+outside a Space, authenticate the local Hugging Face CLI first so Gradio can use
+the mocked local profile; on a Space, Hugging Face provides the profile.
 
 ## Tools
 
@@ -103,7 +112,7 @@ LANGFUSE_SECRET_KEY=
 LANGFUSE_TRACING_ENVIRONMENT=development
 ```
 
-Then run:
+For a single CLI task, run:
 
 ```shell
 uv run python -m gaia_agent.main --trace
@@ -113,7 +122,8 @@ Without `--trace`, no Langfuse client or callback is initialized, even when
 credentials are present. With `--trace`, both keys are required. Traces can
 include model prompts/responses and tool inputs/outputs; use a development
 instance you trust and do not place secrets or sensitive attachment content in
-tasks you trace.
+tasks you trace. In the Gradio interface, enable **Enable Langfuse tracing for
+this batch** for the same explicit opt-in behavior.
 
 ## Verification
 

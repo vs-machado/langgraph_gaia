@@ -21,7 +21,7 @@ dependencies = [
     "python-docx>=1.0.0",
     "python-dotenv==1.2.2",
     "uvicorn==0.51.0",
-    "gradio>=5.25.2",
+    "gradio[oauth]>=5.25.2",
 ]
 
 [build-system]

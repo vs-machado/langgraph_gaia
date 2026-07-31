@@ -25,6 +25,14 @@ class EvaluatorQuestion(TypedDict):
     file_name: str
 
 
+class EvaluatorSubmissionResult(TypedDict):
+    username: str
+    score: float
+    correct_count: int
+    total_attempted: int
+    message: str
+
+
 class CompiledGraph(Protocol):
     async def ainvoke(
         self, input: dict[str, Any], config: dict[str, Any]
@@ -133,6 +141,58 @@ class GaiaEvaluatorAdapter:
         else:
             result = await graph.ainvoke(graph_input, config=config)
         return self._to_task_output(task_input, result)
+
+    async def submit_answers(
+        self,
+        *,
+        username: str,
+        agent_code: str,
+        answers: list[TaskOutput],
+    ) -> EvaluatorSubmissionResult:
+        """Submit completed answers using the evaluator's transport contract."""
+        try:
+            async with httpx.AsyncClient(
+                base_url=self.api_url,
+                timeout=httpx.Timeout(HTTP_TIMEOUT_SECONDS),
+                transport=self.transport,
+            ) as client:
+                response = await client.post(
+                    "/submit",
+                    json={
+                        "username": username,
+                        "agent_code": agent_code,
+                        "answers": [
+                            {
+                                "task_id": answer["task_id"],
+                                "submitted_answer": answer["final_answer"],
+                            }
+                            for answer in answers
+                        ],
+                    },
+                )
+                response.raise_for_status()
+                payload = response.json()
+        except (httpx.HTTPError, ValueError) as error:
+            raise GaiaEvaluatorError("Unable to submit evaluator answers.") from error
+
+        if not isinstance(payload, dict):
+            raise GaiaEvaluatorError("Evaluator submission response is malformed.")
+        required_fields = (
+            "username",
+            "score",
+            "correct_count",
+            "total_attempted",
+            "message",
+        )
+        if any(field not in payload for field in required_fields):
+            raise GaiaEvaluatorError("Evaluator submission response is malformed.")
+        return {
+            "username": str(payload["username"]),
+            "score": float(payload["score"]),
+            "correct_count": int(payload["correct_count"]),
+            "total_attempted": int(payload["total_attempted"]),
+            "message": str(payload["message"]),
+        }
 
     async def _fetch_question(self, client: httpx.AsyncClient) -> EvaluatorQuestion:
         try:

@@ -1,4 +1,5 @@
 import asyncio
+import json
 from pathlib import Path
 from typing import Any
 
@@ -230,3 +231,39 @@ def test_adapter_propagates_trace_callback_when_explicitly_supplied(
         "configurable": {"max_agent_steps": 5},
         "callbacks": [tracing.callback],
     }
+
+
+def test_adapter_submits_task_output_using_evaluator_contract(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/submit"
+        assert json.loads(request.content) == {
+            "username": "gaia-user",
+            "agent_code": "https://example.test/source",
+            "answers": [{"task_id": "task-one", "submitted_answer": "answer"}],
+        }
+        return httpx.Response(
+            200,
+            json={
+                "username": "gaia-user",
+                "score": 100.0,
+                "correct_count": 1,
+                "total_attempted": 1,
+                "message": "Completed.",
+            },
+        )
+
+    adapter = GaiaEvaluatorAdapter(
+        "http://evaluator.test",
+        tmp_path / "attachments",
+        transport=httpx.MockTransport(handler),
+    )
+
+    result = asyncio.run(
+        adapter.submit_answers(
+            username="gaia-user",
+            agent_code="https://example.test/source",
+            answers=[{"task_id": "task-one", "final_answer": "answer"}],
+        )
+    )
+
+    assert result["score"] == 100.0

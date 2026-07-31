@@ -12,15 +12,16 @@ import zipfile
 from html.parser import HTMLParser
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import urljoin, urlsplit
 
 import httpx
 import yaml
 from docx import Document
-from langchain_core.tools import tool
+from langchain_core.tools import BaseTool, StructuredTool, tool
 from openpyxl import load_workbook
 from PIL import Image
+from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError, PdfStreamError
 
@@ -653,3 +654,45 @@ def _extract_readable_html(document: str) -> tuple[str, str]:
     except ValueError:
         return "", ""
     return parser.text()
+
+
+class ReadFileInput(BaseModel):
+    file_path: str = Field(description="Path to the local attachment to read.")
+
+
+read_file_tool = StructuredTool.from_function(
+    func=read_file,
+    name="read_file",
+    description=read_file.__doc__,
+    args_schema=ReadFileInput,
+)
+
+AGENT_TOOLS: list[BaseTool] = [
+    read_file_tool,
+    read_pdf,
+    read_docx,
+    read_spreadsheet,
+    inspect_image,
+    calculate,
+    read_json,
+    read_yaml,
+    read_html,
+    reorder_list,
+    web_search,
+    browse_web_page,
+]
+
+
+def openai_tool_definitions() -> list[dict[str, Any]]:
+    """Return the agent's tools in the OpenAI function-calling format LiteLLM accepts."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": agent_tool.name,
+                "description": agent_tool.description,
+                "parameters": agent_tool.get_input_schema().model_json_schema(),
+            },
+        }
+        for agent_tool in AGENT_TOOLS
+    ]

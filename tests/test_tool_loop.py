@@ -1,0 +1,173 @@
+import asyncio
+import importlib
+from types import SimpleNamespace
+
+import pytest
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+
+def test_graph_runs_tool_loop_without_tools_on_final_turn(monkeypatch) -> None:
+    monkeypatch.setenv("MODEL", "test-model")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    supervisor_module = importlib.import_module("gaia_agent.nodes.supervisor")
+    builder = importlib.import_module("gaia_agent.graph.builder")
+
+    class FakeLLM:
+        def __init__(self) -> None:
+            self.calls: list[tuple[list[object], list[dict] | None, str | None]] = []
+            self.responses = [
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "calculate",
+                            "args": {"expression": "1 + 1"},
+                            "id": "calculate-1",
+                        }
+                    ],
+                ),
+                AIMessage(content="2"),
+            ]
+
+        async def chat(
+            self, messages, *, tools=None, tool_choice=None, diagnostic_context=None
+        ):
+            self.calls.append((list(messages), tools, tool_choice))
+            return self.responses.pop(0)
+
+    fake_llm = FakeLLM()
+    monkeypatch.setattr(supervisor_module, "supervisor_llm", fake_llm)
+    graph = builder.build_graph()
+
+    result = asyncio.run(
+        graph.ainvoke(
+            {
+                "task_id": "task-one",
+                "question": "What is 1 + 1?",
+                "file_name": None,
+                "messages": [],
+            },
+            config={"recursion_limit": 6, "configurable": {"max_agent_steps": 2}},
+        )
+    )
+
+    assert result == {"task_id": "task-one", "final_answer": "2"}
+    assert fake_llm.calls[0][1] is not None
+    assert {definition["function"]["name"] for definition in fake_llm.calls[0][1]} >= {
+        "calculate",
+        "read_file",
+    }
+    assert fake_llm.calls[1][1] is None
+    assert fake_llm.calls[1][2] is None
+    assert any(
+        isinstance(message, ToolMessage) and message.content == "Result: 2"
+        for message in fake_llm.calls[1][0]
+    )
+
+
+def test_litellm_client_preserves_tool_calls(monkeypatch) -> None:
+    client_module = importlib.import_module("gaia_agent.llm.client")
+
+    async def fake_completion(**kwargs):
+        assert kwargs["tools"] == [
+            {"type": "function", "function": {"name": "calculate"}}
+        ]
+        assert kwargs["messages"] == [{"role": "user", "content": "Calculate."}]
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content=None,
+                        reasoning_content="I should call calculate.",
+                        tool_calls=[
+                            {
+                                "id": "call-1",
+                                "function": {
+                                    "name": "calculate",
+                                    "arguments": '{"expression": "1 + 1"}',
+                                },
+                            }
+                        ],
+                    )
+                )
+            ]
+        )
+
+    monkeypatch.setattr(client_module, "acompletion", fake_completion)
+    response = asyncio.run(
+        client_module.LLMClient("test-model").chat(
+            [HumanMessage("Calculate.")],
+            tools=[{"type": "function", "function": {"name": "calculate"}}],
+        )
+    )
+
+    assert response.tool_calls == [
+        {
+            "name": "calculate",
+            "args": {"expression": "1 + 1"},
+            "id": "call-1",
+            "type": "tool_call",
+        }
+    ]
+    assert response.additional_kwargs == {
+        "reasoning_content": "I should call calculate."
+    }
+
+
+def test_litellm_client_replays_deepseek_reasoning_content(monkeypatch) -> None:
+    client_module = importlib.import_module("gaia_agent.llm.client")
+    prior_message = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "calculate",
+                "args": {"expression": "1 + 1"},
+                "id": "call-1",
+            }
+        ],
+        additional_kwargs={"reasoning_content": "I should calculate this."},
+    )
+
+    async def fake_completion(**kwargs):
+        assert kwargs["messages"][0]["reasoning_content"] == "I should calculate this."
+        assert "tool_choice" not in kwargs or kwargs["tool_choice"] is None
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(message=SimpleNamespace(content="2", tool_calls=None))
+            ]
+        )
+
+    monkeypatch.setattr(client_module, "acompletion", fake_completion)
+    response = asyncio.run(
+        client_module.LLMClient("test-model").chat(
+            [prior_message, ToolMessage(content="Result: 2", tool_call_id="call-1")],
+            tools=None,
+        )
+    )
+
+    assert response.content == "2"
+
+
+def test_litellm_client_rejects_unstructured_dsml_tool_calls(monkeypatch) -> None:
+    client_module = importlib.import_module("gaia_agent.llm.client")
+
+    async def fake_completion(**kwargs):
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content="<DSML>tool_calls", tool_calls=None)
+                )
+            ]
+        )
+
+    monkeypatch.setattr(client_module, "acompletion", fake_completion)
+
+    with pytest.raises(
+        RuntimeError,
+        match="unsupported DSML tool-call text",
+    ):
+        asyncio.run(
+            client_module.LLMClient("test-model").chat(
+                [HumanMessage("Calculate.")],
+            )
+        )
